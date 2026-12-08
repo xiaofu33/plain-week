@@ -82,6 +82,7 @@ export function PlannerHeader({
                     {/* Phones have no room for both the week number and the
                         Today pill, so the pill takes its place there. */}
                     <span
+                        data-week-number="true"
                         className={cn(
                             'shrink-0 text-muted-foreground/50',
                             !isCurrentWeek && 'max-sm:hidden',

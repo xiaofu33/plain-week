@@ -33,6 +33,7 @@ export function DayColumn({
 
     return (
         <section
+            data-week-day="true"
             aria-label={t('planner.dayLabel', { weekday, day: dayLabel })}
             aria-current={isToday ? 'date' : undefined}
             className={cn(

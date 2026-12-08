@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { parseDateKey, toDateKey } from '@/lib/db/dates';
 import {
     addWeeks,
@@ -7,6 +8,10 @@ import {
     startOfWeek,
     weekFromUrl,
 } from '@/lib/planner/week';
+import {
+    directionBetweenWeeks,
+    runWeekSlideTransition,
+} from '@/lib/planner/week-transition';
 
 /**
  * Normalizes the URL the page was loaded with (an invalid or non-Monday
@@ -83,6 +88,26 @@ export function useWeekNavigation(today: string): WeekNavigation {
     const isCurrentWeek = toDateKey(weekStart) === toDateKey(currentWeek);
     // True until Inertia has recorded the loaded page in history.
     const loading = useRef(true);
+    const weekStartRef = useRef(weekStart);
+
+    useEffect(() => {
+        weekStartRef.current = weekStart;
+    }, [weekStart]);
+
+    const navigateTo = useCallback((resolveTarget: (current: Date) => Date) => {
+        const current = weekStartRef.current;
+        const target = resolveTarget(current);
+        const direction = directionBetweenWeeks(current, target);
+
+        if (!direction) {
+            return;
+        }
+
+        weekStartRef.current = target;
+        runWeekSlideTransition(direction, () => {
+            flushSync(() => setWeekStart(target));
+        });
+    }, []);
 
     useEffect(() => {
         const canonical = new URL(
@@ -106,9 +131,9 @@ export function useWeekNavigation(today: string): WeekNavigation {
     return {
         weekStart,
         isCurrentWeek,
-        previousWeek: () => setWeekStart((week) => addWeeks(week, -1)),
-        nextWeek: () => setWeekStart((week) => addWeeks(week, 1)),
-        goToToday: () => setWeekStart(currentWeek),
-        goToWeekOf: (date) => setWeekStart(startOfWeek(date)),
+        previousWeek: () => navigateTo((week) => addWeeks(week, -1)),
+        nextWeek: () => navigateTo((week) => addWeeks(week, 1)),
+        goToToday: () => navigateTo(() => currentWeek),
+        goToWeekOf: (date) => navigateTo(() => startOfWeek(date)),
     };
 }

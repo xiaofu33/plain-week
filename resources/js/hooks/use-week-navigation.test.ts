@@ -78,4 +78,16 @@ describe('useWeekNavigation', () => {
         expect(shownWeek(result)).toBe('2026-11-02');
         expect(window.location.search).toBe('?week=2026-11-02');
     });
+
+    it('advances multiple weeks cleanly on rapid clicks', () => {
+        const { result } = renderHook(() => useWeekNavigation(SUNDAY));
+
+        act(() => {
+            result.current.nextWeek();
+            result.current.nextWeek();
+            result.current.nextWeek();
+        });
+
+        expect(shownWeek(result)).toBe('2026-11-02');
+    });
 });

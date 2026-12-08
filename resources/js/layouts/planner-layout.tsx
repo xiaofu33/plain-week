@@ -78,7 +78,7 @@ export default function PlannerLayout({ children }: { children: ReactNode }) {
                             onNextWeek={navigation.nextWeek}
                             onToday={navigation.goToToday}
                         />
-                        <main className="flex flex-col px-4 pt-6 pb-12 lg:min-h-0 lg:flex-1 lg:px-6 lg:pt-8 lg:pb-6">
+                        <main className="flex flex-col overflow-x-clip px-4 pt-6 pb-12 lg:min-h-0 lg:flex-1 lg:px-6 lg:pt-8 lg:pb-6">
                             <PlannerDnd
                                 weekStart={navigation.weekStart}
                                 onPreviousWeek={navigation.previousWeek}
