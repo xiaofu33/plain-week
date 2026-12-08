@@ -18,6 +18,17 @@ final class Registration
 
     public static function open(): bool
     {
-        return self::enabled() || ! User::query()->exists();
+        // 关闭公开注册时，仅在尚无任何用户时允许创建首个账号
+        if (! self::enabled()) {
+            return ! User::query()->exists();
+        }
+
+        // 开放注册时，若配置了最大用户数上限，则达到上限后自动关闭注册
+        $maxUsers = (int) config('auth.registration.max_users', 0);
+        if ($maxUsers > 0) {
+            return User::query()->count() < $maxUsers;
+        }
+
+        return true;
     }
 }

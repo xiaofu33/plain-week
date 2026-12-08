@@ -134,6 +134,8 @@ return [
 
     'registration' => [
         'enabled' => (bool) env('REGISTRATION_ENABLED', true),
+        // 最大允许注册的账号数量，0 或留空表示不限制
+        'max_users' => max(0, (int) env('REGISTRATION_MAX_USERS', 0)),
     ],
 
 ];
