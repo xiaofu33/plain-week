@@ -127,7 +127,7 @@ function TaskLabelView({
                 text clear of its corners. Plain text keeps its 6px inset. */}
             <span
                 className={cn(
-                    'line-clamp-3 min-w-0 leading-6 wrap-anywhere whitespace-normal',
+                    'line-clamp-3 min-w-0 leading-[1.65] wrap-anywhere whitespace-normal',
                     color.pill,
                     color.pill ? '-my-0.5 rounded-xl px-2.5 py-0.5' : 'px-1.5',
                     afterBadge && 'ms-1',

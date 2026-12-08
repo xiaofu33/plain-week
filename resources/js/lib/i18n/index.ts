@@ -1,11 +1,10 @@
 import { en } from '@/lang/en';
+import { zhCN } from '@/lang/zh-CN';
 
 /**
- * Translations. English is bundled (`resources/js/lang/en`); the instance can
- * add languages or reword English with JSON files the server delivers in the
- * `i18n` page props (docs/self-hosting.md#translations). The catalog is set
- * once, before the first render, from the page that loaded the app (the
- * cached offline shell included), so `t()` never waits on the network.
+ * Translations. Simplified Chinese (`zh-CN`) is the default bundled catalog
+ * (`resources/js/lang/zh-CN`), with English (`resources/js/lang/en`) kept as
+ * a fallback. The instance can still override messages via `i18n` page props.
  */
 
 /** A plural message: one text per `Intl.PluralRules` category. */
@@ -27,11 +26,11 @@ export type TextKey = Exclude<MessageKey, PluralKey>;
 export type MessageParams = Record<string, string | number>;
 
 export type I18nProps = {
-    /** The active locale, as the server names it (`de`, `pt_BR`). */
+    /** The active locale, as the server names it (`zh-CN`, `de`, `pt_BR`). */
     locale: string;
-    /** Every locale the instance offers, English first. */
+    /** Every locale the instance offers. */
     locales: string[];
-    /** The instance's translations over the bundled English catalog. */
+    /** The instance's translations over the bundled catalog. */
     messages: Record<string, Message>;
 };
 
@@ -41,22 +40,52 @@ type Catalog = {
     messages: Record<string, Message>;
 };
 
-const BUNDLED_LOCALE = 'en';
+const BUNDLED_LOCALE = 'zh-CN';
+
+const BUNDLED_CATALOGS: Record<string, Record<string, Message>> = {
+    'zh-CN': zhCN,
+    zh_CN: zhCN,
+    en,
+};
 
 let catalog: Catalog = {
     locale: BUNDLED_LOCALE,
     locales: [BUNDLED_LOCALE],
-    messages: en,
+    messages: zhCN,
 };
 
 let pluralRules: Intl.PluralRules | undefined;
+
+/**
+ * Resolves the effective frontend locale. When the backend is left at its
+ * default (`en` with no custom message overrides), default to `zh-CN`.
+ */
+export function resolveLocale(
+    locale: string | undefined,
+    messages?: Record<string, Message>,
+): string {
+    if (!locale) {
+        return BUNDLED_LOCALE;
+    }
+
+    if (
+        locale === 'en' &&
+        Object.keys(messages ?? {}).length === 0
+    ) {
+        return BUNDLED_LOCALE;
+    }
+
+    return locale;
+}
 
 /**
  * Sets the active language. Called by `app.tsx` with the first page's
  * `i18n` props; a language change reloads the page.
  */
 export function configureI18n(props: Partial<I18nProps> | undefined): void {
-    const messages: Record<string, Message> = { ...en };
+    const locale = resolveLocale(props?.locale, props?.messages);
+    const base = BUNDLED_CATALOGS[locale] ?? zhCN;
+    const messages: Record<string, Message> = { ...base };
 
     for (const [key, value] of Object.entries(props?.messages ?? {})) {
         if (isMessage(value)) {
@@ -64,12 +93,20 @@ export function configureI18n(props: Partial<I18nProps> | undefined): void {
         }
     }
 
+    const locales = props?.locales?.length
+        ? Array.from(new Set([BUNDLED_LOCALE, ...props.locales]))
+        : [BUNDLED_LOCALE];
+
     catalog = {
-        locale: props?.locale || BUNDLED_LOCALE,
-        locales: props?.locales?.length ? props.locales : [BUNDLED_LOCALE],
+        locale,
+        locales,
         messages,
     };
     pluralRules = undefined;
+
+    if (typeof document !== 'undefined') {
+        document.documentElement.lang = toLanguageTag(locale);
+    }
 }
 
 /** The active locale as the server names it (`pt_BR`). */
@@ -119,7 +156,10 @@ export function t(
     params: MessageParams & { count: number },
 ): string;
 export function t(key: MessageKey, params?: MessageParams): string {
-    return interpolate(pick(catalog.messages[key] ?? en[key], params), params);
+    return interpolate(
+        pick(catalog.messages[key] ?? zhCN[key] ?? en[key], params),
+        params,
+    );
 }
 
 function pick(message: Message, params?: MessageParams): string {

@@ -29,24 +29,31 @@ export function dateFormat(
 
 const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: 'short' };
+const WEEKDAY_LONG: Intl.DateTimeFormatOptions = { weekday: 'long' };
 const YEAR: Intl.DateTimeFormatOptions = { year: 'numeric' };
 
-/** "12 Oct" for a 'YYYY-MM-DD' key. */
+function weekdayOptions(): Intl.DateTimeFormatOptions {
+    return dateLocale().startsWith('zh') ? WEEKDAY_LONG : WEEKDAY;
+}
+
+/** "12月8日" (zh-CN) or "12 Oct" for a 'YYYY-MM-DD' key. */
 export function formatDay(dateKey: string): string {
     return dateFormat(DAY).format(parseDateKey(dateKey));
 }
 
-/** "Mon" for a 'YYYY-MM-DD' key. */
+/** "星期二" (zh-CN) or "Mon" for a 'YYYY-MM-DD' key. */
 export function formatWeekday(dateKey: string): string {
-    return dateFormat(WEEKDAY).format(parseDateKey(dateKey));
+    return dateFormat(weekdayOptions()).format(parseDateKey(dateKey));
 }
 
-/** "Mon, 12 Oct 2026" for a 'YYYY-MM-DD' key. */
+/** "2026年12月8日星期二" (zh-CN) or "Mon, 12 Oct 2026" for a 'YYYY-MM-DD' key. */
 export function formatLongDate(dateKey: string): string {
     const date = parseDateKey(dateKey);
 
     if (currentLocale() !== 'en') {
-        return dateFormat({ ...WEEKDAY, ...DAY, ...YEAR }).format(date);
+        return dateFormat({ ...weekdayOptions(), ...DAY, ...YEAR }).format(
+            date,
+        );
     }
 
     return `${dateFormat(WEEKDAY).format(date)}, ${dateFormat(DAY).format(date)} ${dateFormat(YEAR).format(date)}`;

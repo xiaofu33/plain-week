@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { currentLocale } from '@/lib/i18n';
+import { currentLocale, resolveLocale } from '@/lib/i18n';
 import { REFRESH_SHELL_MESSAGE } from '@/lib/pwa/request-matchers';
 
 /**
@@ -11,7 +11,10 @@ import { REFRESH_SHELL_MESSAGE } from '@/lib/pwa/request-matchers';
  */
 export function reloadOnLocaleChange(): void {
     router.on('success', (event) => {
-        const locale = event.detail.page.props.i18n?.locale;
+        const i18n = event.detail.page.props.i18n;
+        const locale = i18n?.locale
+            ? resolveLocale(i18n.locale, i18n.messages)
+            : undefined;
 
         if (locale && locale !== currentLocale()) {
             // The cached offline shell embeds the old language's props.
