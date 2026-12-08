@@ -1,0 +1,17 @@
+services:
+  plainweek:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: plain-week-zh:local
+    container_name: plain-week
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18707:8080"
+    env_file:
+      - .env.kiri
+    volumes:
+      - plainweek-storage:/app/storage
+
+volumes:
+  plainweek-storage:

@@ -108,6 +108,19 @@ export default defineConfig({
         },
     },
     server: {
+        ...(process.env.VITE_DEV_HOST
+            ? {
+                  host: process.env.VITE_DEV_HOST,
+                  port: Number(process.env.VITE_DEV_PORT || 5173),
+                  strictPort: true,
+                  cors: true,
+                  origin: `http://${process.env.VITE_HMR_HOST || 'localhost'}:${process.env.VITE_DEV_PORT || 5173}`,
+                  hmr: {
+                      host: process.env.VITE_HMR_HOST || 'localhost',
+                      port: Number(process.env.VITE_DEV_PORT || 5173),
+                  },
+              }
+            : {}),
         watch: {
             ignored: [
                 '**/.agents/**',

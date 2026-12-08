@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+
+ARG PHP_VERSION=8.5.13
+
+FROM composer:2 AS composer_bin
+FROM oven/bun:1.3 AS bun_bin
+FROM dunglas/frankenphp:1-php${PHP_VERSION}
+
+RUN install-php-extensions intl bcmath pcntl zip
+
+COPY --from=composer_bin /usr/bin/composer /usr/local/bin/composer
+COPY --from=bun_bin /usr/local/bin/bun /usr/local/bin/bun
+
+WORKDIR /app
+
+ENV COMPOSER_ALLOW_SUPERUSER=1
+
+EXPOSE 8000 5173

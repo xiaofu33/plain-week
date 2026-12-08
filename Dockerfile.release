@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1
+
+# 本地 Mac (ARM64) 原生构建产物 + 官方 linux/amd64 运行时基础镜像零 RUN 组装
+# 避免 QEMU 模拟开销，直接产出可部署至腾讯云 AMD64 的生产镜像
+
+ARG PHP_VERSION=8.5.13
+
+# 第一阶段：在宿主机原生架构（Mac ARM64）下完成 PHP 依赖与前端静态资源构建
+FROM --platform=$BUILDPLATFORM composer:2 AS composer_bin
+FROM --platform=$BUILDPLATFORM oven/bun:1.3 AS bun_bin
+FROM --platform=$BUILDPLATFORM dunglas/frankenphp:1-php${PHP_VERSION} AS build
+
+RUN install-php-extensions intl bcmath pcntl zip
+
+WORKDIR /app
+
+COPY --from=composer_bin /usr/bin/composer /usr/local/bin/composer
+COPY --from=bun_bin /usr/local/bin/bun /usr/local/bin/bun
+
+ENV COMPOSER_ALLOW_SUPERUSER=1
+
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress --prefer-dist
+
+COPY package.json bun.lock .npmrc ./
+RUN bun install --frozen-lockfile --network-concurrency 8 \
+    || (bun pm cache rm && bun install --frozen-lockfile --network-concurrency 4 --registry=https://registry.npmmirror.com)
+
+COPY . .
+RUN composer dump-autoload --no-dev --optimize --classmap-authoritative \
+    && bun run build \
+    && rm -rf node_modules bootstrap/cache/*.php
+
+# 第二阶段：直接使用官方多架构运行时镜像（随 --platform linux/amd64 拉取 amd64 变体）
+# 不执行任何 RUN 指令，仅覆盖配置文件与构建产物
+FROM ghcr.io/victor-falcon/plain-week:latest
+
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-plain-week.ini
+COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+COPY docker/entrypoint.sh /usr/local/bin/plain-week-entrypoint
+COPY --from=build --chown=1000:1000 /app /app

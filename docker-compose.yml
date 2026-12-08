@@ -1,0 +1,15 @@
+services:
+  plain-week:
+    image: ${IMAGE_NAME:-plain-week:latest}
+    container_name: plain-week
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-5182}:8080"
+    env_file:
+      - .env
+    environment:
+      APP_URL: ${APP_URL:-http://129.204.148.229:5182}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+      REGISTRATION_MAX_USERS: ${REGISTRATION_MAX_USERS:-10}
+    volumes:
+      - ./storage:/app/storage

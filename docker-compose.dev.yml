@@ -1,0 +1,48 @@
+services:
+    dev:
+        build:
+            context: .
+            dockerfile: Dockerfile.dev
+        container_name: plain-week-dev
+        working_dir: /app
+        ports:
+            - '${DEV_APP_PORT:-8000}:8000'
+            - '${DEV_VITE_PORT:-5173}:5173'
+        environment:
+            APP_ENV: local
+            APP_DEBUG: 'true'
+            APP_URL: http://localhost:${DEV_APP_PORT:-8000}
+            VITE_DEV_HOST: '0.0.0.0'
+            VITE_HMR_HOST: localhost
+            VITE_DEV_PORT: '${DEV_VITE_PORT:-5173}'
+        volumes:
+            - .:/app
+            - plain_week_dev_vendor:/app/vendor
+            - plain_week_dev_node_modules:/app/node_modules
+        command:
+            - sh
+            - -lc
+            - |
+                set -e
+                if [ ! -f .env ]; then
+                  cp .env.example .env
+                fi
+                if [ ! -f vendor/autoload.php ]; then
+                  composer install --no-interaction --prefer-dist
+                fi
+                if [ ! -d node_modules/vite-plus ]; then
+                  bun install --frozen-lockfile --network-concurrency 8 \
+                    || (bun pm cache rm && bun install --frozen-lockfile --network-concurrency 4 --registry=https://registry.npmmirror.com)
+                fi
+                if ! grep -q '^APP_KEY=base64:' .env; then
+                  php artisan key:generate --ansi
+                fi
+                mkdir -p database
+                touch database/database.sqlite
+                php artisan migrate --force --ansi
+                php artisan serve --host=0.0.0.0 --port=8000 &
+                exec bun run dev
+
+volumes:
+    plain_week_dev_vendor:
+    plain_week_dev_node_modules:
