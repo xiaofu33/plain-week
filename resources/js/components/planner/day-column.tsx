@@ -59,10 +59,10 @@ export function DayColumn({
                 <span className="font-bold tracking-tight">{dayLabel}</span>
                 <span
                     className={cn(
-                        'text-muted-foreground/70',
+                        'text-muted-foreground/85',
                         isToday
                             ? 'text-planner-accent-muted'
-                            : isWeekend && 'text-muted-foreground/50',
+                            : isWeekend && 'text-muted-foreground/75',
                     )}
                 >
                     {weekday}

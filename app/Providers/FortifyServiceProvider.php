@@ -10,6 +10,7 @@ use App\Auth\Social\SocialLogin;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -112,6 +113,20 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by(
                 ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
             );
+        });
+
+        // 为公开注册与忘记密码发信补充按 IP 的防刷限流
+        RateLimiter::for('register', function (Request $request) {
+            return Limit::perMinute(10)->by((string) $request->ip());
+        });
+
+        RateLimiter::for('password-reset', function (Request $request) {
+            return Limit::perMinute(6)->by((string) $request->ip());
+        });
+
+        $this->app->booted(function (): void {
+            Route::getRoutes()->getByName('register.store')?->middleware('throttle:register');
+            Route::getRoutes()->getByName('password.email')?->middleware('throttle:password-reset');
         });
     }
 }

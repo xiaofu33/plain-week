@@ -84,7 +84,7 @@ export function PlannerHeader({
                     <span
                         data-week-number="true"
                         className={cn(
-                            'shrink-0 text-muted-foreground/50',
+                            'shrink-0 text-muted-foreground/85',
                             !isCurrentWeek && 'max-sm:hidden',
                         )}
                     >

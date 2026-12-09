@@ -1,4 +1,5 @@
 import { createInertiaApp } from '@inertiajs/react';
+import type { ComponentType } from 'react';
 import { AppToaster } from '@/components/app-toaster';
 import { DirectionProvider } from '@/components/ui/direction';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -14,6 +15,22 @@ const appName = import.meta.env.VITE_APP_NAME || 'Plain Week';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
+    // 显式排除 *.test.tsx，避免 vitest 测试文件与测试依赖被打入生产构建产物
+    resolve: async (name) => {
+        const pages = import.meta.glob<{ default: ComponentType }>([
+            './pages/**/*.tsx',
+            '!./pages/**/*.test.tsx',
+        ]);
+        const loader = pages[`./pages/${name}.tsx`];
+
+        if (!loader) {
+            throw new Error(`Page not found: ${name}`);
+        }
+
+        const mod = await loader();
+
+        return mod.default;
+    },
     layout: (name) => {
         switch (true) {
             // Reached from Settings › Security: its card floats over the settings.
