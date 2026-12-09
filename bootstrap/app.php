@@ -6,6 +6,7 @@ use App\Http\Controllers\Billing\GooglePlayNotificationController;
 use App\Http\Controllers\Billing\WebhookController;
 use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\RobotsController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Middleware\AddResourceMetadataHeader;
 use App\Http\Middleware\AddRobotsTag;
 use App\Http\Middleware\EnsureSaasEnabled;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Outside the web group: crawlers get no session or cookies. Dynamic so APP_NOINDEX can close the instance.
         then: function () {
             Route::get('robots.txt', RobotsController::class)->name('robots');
+            Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
 
             // The ICS subscription feed, outside the web group: calendar apps send no cookies, the token is the
             // credential. See docs/architecture.md, "ICS feed".

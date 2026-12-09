@@ -13,7 +13,7 @@ test('instances are indexable by default', function () {
     $this->get(route('robots'))
         ->assertOk()
         ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
-        ->assertContent("User-agent: *\nDisallow:\n")
+        ->assertContent("User-agent: *\nDisallow:\n\nSitemap: ".url('/sitemap.xml')."\n")
         ->assertCookieMissing(config('session.cookie'));
 });
 
