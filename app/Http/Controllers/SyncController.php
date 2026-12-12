@@ -10,6 +10,7 @@ use App\Http\Requests\Sync\PullRequest;
 use App\Http\Requests\Sync\PushRequest;
 use App\Http\Resources\TaskResource;
 use App\Jobs\SyncGoogleCalendar;
+use App\Models\SomedayList;
 use App\Models\TaskLabel;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,14 @@ class SyncController extends Controller
         /** @var User $user */
         $user = $request->user();
         $free = FreeTier::appliesTo($user);
-        $result = $pushTasks->handle($user, $request->records(), SyncFormat::fromRequest($request), $request->labels(), $free);
+        $result = $pushTasks->handle(
+            $user,
+            $request->records(),
+            SyncFormat::fromRequest($request),
+            $request->labels(),
+            $free,
+            $request->somedayLists(),
+        );
 
         // Google Calendar is a paid feature: a calendar connected while the account had a plan is not fed by free syncs.
         if ($result['applied'] !== [] && ! $free) {
@@ -47,6 +55,9 @@ class SyncController extends Controller
             'tasks' => TaskResource::collection($result['tasks']),
             ...$format->understandsLabels()
                 ? ['labels' => $result['labels']->map(fn (TaskLabel $label) => $label->toRecord())->values()]
+                : [],
+            ...$format->understandsSomedayLists()
+                ? ['someday_lists' => $result['someday_lists']->map(fn (SomedayList $list) => $list->toRecord())->values()]
                 : [],
             'cursor' => $result['cursor'],
             'has_more' => $result['has_more'],

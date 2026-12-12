@@ -1,12 +1,19 @@
 import { Dexie } from 'dexie';
 import type { EntityTable } from 'dexie';
-import type { MetaEntry, OutboxEntry, Task, TaskLabel } from './types';
+import type {
+    MetaEntry,
+    OutboxEntry,
+    SomedayList,
+    Task,
+    TaskLabel,
+} from './types';
 
 export class PlainWeekDatabase extends Dexie {
     tasks!: EntityTable<Task, 'id'>;
     outbox!: EntityTable<OutboxEntry, 'task_id'>;
     meta!: EntityTable<MetaEntry, 'key'>;
     labels!: EntityTable<TaskLabel, 'color'>;
+    someday_lists!: EntityTable<SomedayList, 'id'>;
 
     constructor(name = 'plain-week') {
         super(name);
@@ -37,6 +44,21 @@ export class PlainWeekDatabase extends Dexie {
 
         // Label names, one row per colour.
         this.version(3).stores({ labels: 'color' });
+
+        // Custom undated columns and per-task column assignment.
+        this.version(4)
+            .stores({
+                tasks: 'id, date, [date+position], someday_column, someday_list_id, updated_at, deleted_at, recurrence.type, [series_id+occurrence_date]',
+                someday_lists: 'id, position, updated_at, deleted_at',
+            })
+            .upgrade((tx) =>
+                tx
+                    .table<Task, string>('tasks')
+                    .toCollection()
+                    .modify((task) => {
+                        task.someday_list_id ??= null;
+                    }),
+            );
     }
 }
 
@@ -51,7 +73,13 @@ export function ownerOf(entry: MetaEntry): string {
 
 /** Every table of the database; transactions that wipe must include them all. */
 export function allTables(database: PlainWeekDatabase) {
-    return [database.tasks, database.outbox, database.meta, database.labels];
+    return [
+        database.tasks,
+        database.outbox,
+        database.meta,
+        database.labels,
+        database.someday_lists,
+    ];
 }
 
 /**

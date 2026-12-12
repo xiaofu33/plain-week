@@ -3,6 +3,10 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { LimitSheet } from '@/components/billing/limit-sheet';
 import { InstallAppDialog } from '@/components/install-app/install-app-card';
+import {
+    PosterRevealIntro,
+    clearIntroSeen,
+} from '@/components/intro/poster-reveal-intro';
 import { KeyboardCursorProvider } from '@/components/planner/keyboard-cursor';
 import { PlannerDnd } from '@/components/planner/planner-dnd';
 import { PlannerHeader } from '@/components/planner/planner-header';
@@ -31,13 +35,33 @@ export default function PlannerLayout({ children }: { children: ReactNode }) {
     const today = useToday();
     const navigation = useWeekNavigation(today);
     const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+    const [introCycle, setIntroCycle] = useState(0);
+    const [introReplayMode, setIntroReplayMode] = useState(false);
+    const [revealCount, setRevealCount] = useState(0);
+
     const closeTask = useCallback(() => {
         setOpenTaskId(null);
         clearTaskParam();
     }, []);
 
-    const signedIn = Boolean(usePage().props.auth.user);
+    const page = usePage();
+    const signedIn = Boolean(page.props.auth.user);
+    const isPlannerPage = page.component === 'planner';
     const openSettings = useCallback(() => router.visit(settings()), []);
+
+    const handleRevealStart = useCallback(() => {
+        setRevealCount((count) => count + 1);
+    }, []);
+
+    const handleIntroComplete = useCallback(() => {
+        setIntroReplayMode(false);
+    }, []);
+
+    const handleReplayIntro = useCallback(() => {
+        clearIntroSeen();
+        setIntroReplayMode(true);
+        setIntroCycle((cycle) => cycle + 1);
+    }, []);
 
     useGuestOnboarding(today, navigation.isCurrentWeek);
     useCarryOver(today);
@@ -68,9 +92,8 @@ export default function PlannerLayout({ children }: { children: ReactNode }) {
                     onOpenTask={setOpenTaskId}
                     onOpenSettings={signedIn ? openSettings : undefined}
                 >
-                    {/* On desktop the page is exactly the window: the header, then the
-                        week filling the rest. */}
-                    <div className="flex min-h-screen flex-col bg-background text-foreground lg:h-dvh">
+                    {/* The header followed by the week view and custom undated columns below. */}
+                    <div className="flex min-h-dvh flex-col bg-background text-foreground">
                         <PlannerHeader
                             weekStart={navigation.weekStart}
                             isCurrentWeek={navigation.isCurrentWeek}
@@ -78,7 +101,7 @@ export default function PlannerLayout({ children }: { children: ReactNode }) {
                             onNextWeek={navigation.nextWeek}
                             onToday={navigation.goToToday}
                         />
-                        <main className="flex flex-col overflow-x-clip px-4 pt-6 pb-12 lg:min-h-0 lg:flex-1 lg:px-6 lg:pt-8 lg:pb-6">
+                        <main className="flex flex-1 flex-col overflow-x-clip px-4 pt-4 pb-10 lg:px-6 lg:pt-4 lg:pb-8">
                             <PlannerDnd
                                 weekStart={navigation.weekStart}
                                 onPreviousWeek={navigation.previousWeek}
@@ -88,6 +111,7 @@ export default function PlannerLayout({ children }: { children: ReactNode }) {
                                     weekStart={navigation.weekStart}
                                     today={today}
                                     onOpenTask={setOpenTaskId}
+                                    revealCount={revealCount}
                                 />
                             </PlannerDnd>
                         </main>
@@ -98,6 +122,24 @@ export default function PlannerLayout({ children }: { children: ReactNode }) {
                     <LimitSheet />
                     <PushPrompt waiting={openTaskId !== null} />
                     {children}
+                    {isPlannerPage && (
+                        <PosterRevealIntro
+                            key={introCycle}
+                            oncePerSession={!introReplayMode}
+                            onRevealStart={handleRevealStart}
+                            onComplete={handleIntroComplete}
+                        />
+                    )}
+                    {import.meta.env.DEV && isPlannerPage && (
+                        <button
+                            type="button"
+                            data-test="replay-intro"
+                            onClick={handleReplayIntro}
+                            className="fixed bottom-3 left-3 z-40 rounded-full border border-border/60 bg-background/80 px-2.5 py-1 font-mono text-[11px] text-muted-foreground/70 backdrop-blur-sm transition-colors hover:border-border hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                            Replay Intro
+                        </button>
+                    )}
                 </KeyboardCursorProvider>
             </ScopePromptProvider>
         </SyncProvider>

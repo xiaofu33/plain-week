@@ -1,9 +1,7 @@
 import { TaskList } from '@/components/planner/task-list';
-import { parseDateKey } from '@/lib/db/dates';
-import type { PlannerTask } from '@/lib/recurrence/expand';
-import { formatDay, formatWeekday } from '@/lib/planner/format';
-import { weekdayIndex } from '@/lib/planner/week';
 import { t } from '@/lib/i18n';
+import { formatDay, formatWeekday } from '@/lib/planner/format';
+import type { PlannerTask } from '@/lib/recurrence/expand';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -12,24 +10,34 @@ type Props = {
     tasks: PlannerTask[] | undefined;
     isToday: boolean;
     onOpenTask: (taskId: string) => void;
+    /** Incremented when the poster intro crosses 25% to trigger a light reveal. */
+    revealCount?: number;
+    /** 0..6 index within the week for subtle divider stagger. */
+    dayIndex?: number;
     className?: string;
+    listClassName?: string;
 };
 
 /**
- * One day: its header ("12 Oct … Mon") over its ruled task list, which fills
- * the rest of the day's cell on desktop. Saturday and Sunday get a quieter
- * header so the weekend reads apart from the work week.
+ * One day column following Tweek's minimal paper layout:
+ * a single-row-tall header ("12 Dec … Today") with a crisp 2px bottom rule
+ * (accent blue for today, foreground black for every other day) above its
+ * ruled task list.
  */
 export function DayColumn({
     date,
     tasks,
     isToday,
     onOpenTask,
+    revealCount = 0,
+    dayIndex = 0,
     className,
+    listClassName,
 }: Props) {
     const dayLabel = formatDay(date);
     const weekday = formatWeekday(date);
-    const isWeekend = weekdayIndex(parseDateKey(date)) >= 5;
+    const rightLabel = isToday ? t('planner.today') : weekday;
+    const shouldReveal = revealCount > 0;
 
     return (
         <section
@@ -37,35 +45,32 @@ export function DayColumn({
             aria-label={t('planner.dayLabel', { weekday, day: dayLabel })}
             aria-current={isToday ? 'date' : undefined}
             className={cn(
-                'flex min-h-0 min-w-0 flex-col',
-                // A soft tint that bleeds 10px past the start, end and top
-                // (and the bottom of the desktop cell), padded back so the
-                // header and rows stay in place. The scroll margin (80px) keeps
-                // it clear of the sticky mobile header (64px) when scrolled to.
-                isToday &&
-                    '-mx-2.5 -mt-2.5 rounded-t-lg bg-planner-accent/6 px-2.5 pt-2.5 max-lg:scroll-mt-20 lg:-mb-2.5 lg:rounded-b-lg lg:pb-2.5 dark:bg-planner-accent/10',
+                'flex min-h-0 min-w-0 flex-col max-lg:scroll-mt-20',
                 className,
             )}
         >
             <h2
+                key={shouldReveal ? `reveal-${revealCount}` : 'static'}
+                style={
+                    shouldReveal
+                        ? { animationDelay: `${Math.min(dayIndex, 6) * 35}ms` }
+                        : undefined
+                }
                 className={cn(
-                    'flex items-baseline justify-between gap-2 border-b-2 border-foreground pb-3 text-lg leading-7 lg:text-xl',
-                    isToday
-                        ? 'border-planner-accent text-planner-accent'
-                        : isWeekend &&
-                              'border-muted-foreground/25 text-muted-foreground/70',
+                    'flex h-row items-end justify-between gap-2 border-b-2 border-foreground pb-2 text-base leading-6 lg:text-[17px]',
+                    isToday && 'border-planner-accent text-planner-accent',
+                    shouldReveal &&
+                        'animate-planner-divider-reveal motion-reduce:animate-none',
                 )}
             >
                 <span className="font-bold tracking-tight">{dayLabel}</span>
                 <span
                     className={cn(
-                        'text-muted-foreground/85',
-                        isToday
-                            ? 'text-planner-accent-muted'
-                            : isWeekend && 'text-muted-foreground/75',
+                        'text-sm font-normal text-muted-foreground/65',
+                        isToday && 'text-planner-accent',
                     )}
                 >
-                    {weekday}
+                    {rightLabel}
                 </span>
             </h2>
             <TaskList
@@ -76,6 +81,7 @@ export function DayColumn({
                     day: dayLabel,
                 })}
                 onOpenTask={onOpenTask}
+                className={listClassName}
             />
         </section>
     );

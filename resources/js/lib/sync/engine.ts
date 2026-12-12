@@ -10,7 +10,17 @@ import { asFreeSummary, isWeekOver } from '@/lib/billing/free-tier';
 import { compareTimestamps } from '@/lib/db/dates';
 import { purgeDemoTasks } from '@/lib/db/demo';
 import { isLabelColor, normalizeLabelName } from '@/lib/db/labels';
-import type { MetaEntry, OutboxEntry, Task, TaskLabel } from '@/lib/db/types';
+import {
+    normalizeSomedayListName,
+    somedayListIdFromOutboxKey,
+} from '@/lib/db/someday-lists';
+import type {
+    MetaEntry,
+    OutboxEntry,
+    SomedayList,
+    Task,
+    TaskLabel,
+} from '@/lib/db/types';
 import { withSyncLock } from './lock';
 import {
     hasStatus,
@@ -119,6 +129,7 @@ function toTask(remote: Task): Task {
         text: remote.text ?? '',
         date: remote.date ?? null,
         someday_column: remote.someday_column ?? null,
+        someday_list_id: remote.someday_list_id ?? null,
         position: remote.position,
         done: Boolean(remote.done),
         done_at: remote.done_at ?? null,
@@ -148,6 +159,19 @@ function toLabel(remote: TaskLabel): TaskLabel | null {
     };
 }
 
+/** Keeps only the contract fields of a custom undated column from the server. */
+function toSomedayList(remote: SomedayList): SomedayList {
+    return {
+        id: remote.id,
+        name: normalizeSomedayListName(remote.name ?? ''),
+        position: remote.position,
+        hidden: Boolean(remote.hidden),
+        created_at: remote.created_at,
+        updated_at: remote.updated_at,
+        deleted_at: remote.deleted_at ?? null,
+    };
+}
+
 /** The ids of a meta entry holding a list (`limited_ids`). */
 function idList(entry: MetaEntry | undefined): string[] {
     return Array.isArray(entry?.value)
@@ -157,6 +181,10 @@ function idList(entry: MetaEntry | undefined): string[] {
 
 function isLabelEntry(entry: OutboxEntry): boolean {
     return entry.entity === 'label';
+}
+
+function isSomedayListEntry(entry: OutboxEntry): boolean {
+    return entry.entity === 'someday_list';
 }
 
 /**
@@ -812,7 +840,11 @@ export class SyncEngine {
         let response: PushResponse | null = null;
 
         try {
-            if (batch.tasks.length > 0 || batch.labels.length > 0) {
+            if (
+                batch.tasks.length > 0 ||
+                batch.labels.length > 0 ||
+                (batch.someday_lists?.length ?? 0) > 0
+            ) {
                 this.assertCurrent(generation);
                 response = await this.transport.push(batch);
             }
@@ -854,10 +886,13 @@ export class SyncEngine {
 
     /** The current records of outbox entries, grouped by entity. */
     private async recordsOf(entries: OutboxEntry[]): Promise<PushBatch> {
-        const [tasks, labels] = await Promise.all([
+        const [tasks, labels, somedayLists] = await Promise.all([
             this.db.tasks.bulkGet(
                 entries
-                    .filter((entry) => !isLabelEntry(entry))
+                    .filter(
+                        (entry) =>
+                            !isLabelEntry(entry) && !isSomedayListEntry(entry),
+                    )
                     .map((entry) => entry.task_id),
             ),
             this.db.labels.bulkGet(
@@ -866,12 +901,20 @@ export class SyncEngine {
                     .map((entry) => entry.task_id)
                     .filter(isLabelColor),
             ),
+            this.db.someday_lists.bulkGet(
+                entries
+                    .filter((entry) => isSomedayListEntry(entry))
+                    .map((entry) => somedayListIdFromOutboxKey(entry.task_id)),
+            ),
         ]);
 
         return {
             tasks: tasks.filter((task): task is Task => task !== undefined),
             labels: labels.filter(
                 (label): label is TaskLabel => label !== undefined,
+            ),
+            someday_lists: somedayLists.filter(
+                (list): list is SomedayList => list !== undefined,
             ),
         };
     }
@@ -881,9 +924,14 @@ export class SyncEngine {
         entry: OutboxEntry,
     ): Promise<void> {
         const { db } = this;
+        const kind = isLabelEntry(entry)
+            ? 'label'
+            : isSomedayListEntry(entry)
+              ? 'someday list'
+              : 'task';
 
         console.warn(
-            `Sync: the server refused ${isLabelEntry(entry) ? 'label' : 'task'} ${entry.task_id} as invalid; it will be retried after its next change.`,
+            `Sync: the server refused ${kind} ${entry.task_id} as invalid; it will be retried after its next change.`,
         );
 
         await db.transaction('rw', db.outbox, async () => {
@@ -976,6 +1024,7 @@ export class SyncEngine {
                     (page.labels ?? [])
                         .map(toLabel)
                         .filter((label): label is TaskLabel => label !== null),
+                    (page.someday_lists ?? []).map(toSomedayList),
                 );
                 await db.meta.bulkPut([
                     { key: 'cursor', value: next },
@@ -1014,17 +1063,22 @@ export class SyncEngine {
     private async applyRemote(
         remoteTasks: Task[],
         remoteLabels: TaskLabel[],
+        remoteSomedayLists: SomedayList[],
     ): Promise<void> {
         // Every await stays here, in the caller's transaction: a nested async
         // helper could resume outside its zone (see `clearAllTables`).
         const { db } = this;
         const taskIds = remoteTasks.map((task) => task.id);
         const colors = remoteLabels.map((label) => label.color);
-        const [localTasks, localLabels, pending] = await Promise.all([
-            db.tasks.bulkGet(taskIds),
-            db.labels.bulkGet(colors),
-            db.outbox.bulkGet([...taskIds, ...colors]),
-        ]);
+        const listIds = remoteSomedayLists.map((list) => list.id);
+        const listOutboxKeys = listIds.map((id) => `someday_list:${id}`);
+        const [localTasks, localLabels, localLists, pending] =
+            await Promise.all([
+                db.tasks.bulkGet(taskIds),
+                db.labels.bulkGet(colors),
+                db.someday_lists.bulkGet(listIds),
+                db.outbox.bulkGet([...taskIds, ...colors, ...listOutboxKeys]),
+            ]);
         const tasks = lastWriteWins(
             remoteTasks,
             taskIds,
@@ -1035,11 +1089,22 @@ export class SyncEngine {
             remoteLabels,
             colors,
             localLabels,
-            pending.slice(taskIds.length),
+            pending.slice(taskIds.length, taskIds.length + colors.length),
+        );
+        const somedayLists = lastWriteWins(
+            remoteSomedayLists,
+            listOutboxKeys,
+            localLists,
+            pending.slice(taskIds.length + colors.length),
         );
 
         await db.tasks.bulkPut(tasks.toPut);
         await db.labels.bulkPut(labels.toPut);
-        await db.outbox.bulkDelete([...tasks.toUnqueue, ...labels.toUnqueue]);
+        await db.someday_lists.bulkPut(somedayLists.toPut);
+        await db.outbox.bulkDelete([
+            ...tasks.toUnqueue,
+            ...labels.toUnqueue,
+            ...somedayLists.toUnqueue,
+        ]);
     }
 }

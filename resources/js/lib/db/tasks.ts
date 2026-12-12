@@ -31,6 +31,10 @@ import {
     queryTask,
 } from './queries';
 import type { TaskPlacement } from './queries';
+import {
+    defaultSomedayListId,
+    legacySomedayColumnForListId,
+} from './types';
 import type { Recurrence, Subtask, Task, TaskColor } from './types';
 
 /**
@@ -107,6 +111,7 @@ function toRow(task: Task): Task {
         text: task.text,
         date: task.date,
         someday_column: task.someday_column,
+        someday_list_id: task.someday_list_id ?? null,
         position: task.position,
         done: task.done,
         done_at: task.done_at,
@@ -207,13 +212,12 @@ async function seriesOfOccurrence(item: OccurrenceItem): Promise<SeriesItem> {
     return series;
 }
 
-type Slot = Pick<Task, 'date' | 'someday_column' | 'position'>;
+type Slot = Pick<Task, 'date' | 'someday_column' | 'someday_list_id' | 'position'>;
 
 /**
  * The placement fields of a task that goes right after `after` and before
  * `before`, two neighbours in the list of `placement` (either may be
- * undefined for the start or end). In Someday the sort key includes the
- * column; see `somedayKeyBetween`.
+ * undefined for the start or end).
  */
 function slotBetween(
     placement: TaskPlacement,
@@ -221,12 +225,33 @@ function slotBetween(
     before: Task | undefined,
 ): Slot {
     if (placement.date === null) {
-        return { date: null, ...somedayKeyBetween(after, before) };
+        if (placement.somedayListId !== undefined) {
+            return {
+                date: null,
+                someday_column: legacySomedayColumnForListId(
+                    placement.somedayListId,
+                ),
+                someday_list_id: placement.somedayListId,
+                position: positionBetween(after?.position, before?.position),
+            };
+        }
+
+        const key = somedayKeyBetween(after, before);
+
+        return {
+            date: null,
+            ...key,
+            someday_list_id:
+                after?.someday_list_id ??
+                before?.someday_list_id ??
+                defaultSomedayListId(key.someday_column),
+        };
     }
 
     return {
         date: placement.date,
         someday_column: null,
+        someday_list_id: null,
         position: positionBetween(after?.position, before?.position),
     };
 }

@@ -120,6 +120,14 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * @return HasMany<SomedayList, $this>
+     */
+    public function somedayLists(): HasMany
+    {
+        return $this->hasMany(SomedayList::class);
+    }
+
+    /**
      * @return HasMany<McpActivity, $this>
      */
     public function mcpActivities(): HasMany

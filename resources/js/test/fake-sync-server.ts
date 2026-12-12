@@ -1,9 +1,14 @@
 import { compareTimestamps } from '@/lib/db/dates';
-import type { Task, TaskLabel } from '@/lib/db/types';
+import type { SomedayList, Task, TaskLabel } from '@/lib/db/types';
 
-type StoredTask = Task & { version: number };
+type StoredTask = Task & { version: number; kind: 'task' };
 
-type StoredLabel = TaskLabel & { version: number };
+type StoredLabel = TaskLabel & { version: number; kind: 'label' };
+
+type StoredSomedayList = SomedayList & {
+    version: number;
+    kind: 'someday_list';
+};
 
 /**
  * An in-memory implementation of the sync contract (POST /sync/push,
@@ -13,10 +18,12 @@ type StoredLabel = TaskLabel & { version: number };
 export function createFakeSyncServer() {
     const rows = new Map<string, StoredTask>();
     const labels = new Map<string, StoredLabel>();
+    const somedayLists = new Map<string, StoredSomedayList>();
     let version = 0;
     const server = {
         rows,
         labels,
+        somedayLists,
         requests: [] as Array<{ url: string; init?: RequestInit }>,
         /** Status to answer every request with instead of handling it. */
         failWith: null as number | null,
@@ -37,11 +44,23 @@ export function createFakeSyncServer() {
         beforePushResponse: null as (() => Promise<void>) | null,
         /** Stores a record as if another device had pushed it. */
         seed(task: Task) {
-            rows.set(task.id, { ...task, version: ++version });
+            rows.set(task.id, { ...task, kind: 'task', version: ++version });
         },
         /** Stores a label as if another device had pushed it. */
         seedLabel(label: TaskLabel) {
-            labels.set(label.color, { ...label, version: ++version });
+            labels.set(label.color, {
+                ...label,
+                kind: 'label',
+                version: ++version,
+            });
+        },
+        /** Stores a custom undated column as if another device had pushed it. */
+        seedSomedayList(list: SomedayList) {
+            somedayLists.set(list.id, {
+                ...list,
+                kind: 'someday_list',
+                version: ++version,
+            });
         },
         fetch: async (input: string, init?: RequestInit) => {
             const url = input;
@@ -57,11 +76,14 @@ export function createFakeSyncServer() {
             }
 
             if (url.startsWith('/sync/push')) {
-                const { tasks, labels: pushedLabels = [] } = JSON.parse(
-                    init?.body as string,
-                ) as {
+                const {
+                    tasks,
+                    labels: pushedLabels = [],
+                    someday_lists: pushedLists = [],
+                } = JSON.parse(init?.body as string) as {
                     tasks: Task[];
                     labels?: TaskLabel[];
+                    someday_lists?: SomedayList[];
                 };
                 const applied: string[] = [];
                 const limited: string[] = [];
@@ -115,6 +137,18 @@ export function createFakeSyncServer() {
                     }
                 });
 
+                pushedLists.forEach((list) => {
+                    const stored = somedayLists.get(list.id);
+
+                    if (
+                        !stored ||
+                        compareTimestamps(list.updated_at, stored.updated_at) >=
+                            0
+                    ) {
+                        server.seedSomedayList(list);
+                    }
+                });
+
                 await server.beforePushResponse?.();
 
                 return Response.json({
@@ -136,21 +170,44 @@ export function createFakeSyncServer() {
                 const params = new URL(url, 'http://localhost').searchParams;
                 const cursor = Number(params.get('cursor'));
                 const limit = Number(params.get('limit'));
-                const newer = [...rows.values(), ...labels.values()]
+                const newer = [
+                    ...rows.values(),
+                    ...labels.values(),
+                    ...somedayLists.values(),
+                ]
                     .filter((row) => row.version > cursor)
                     .sort((a, b) => a.version - b.version);
                 const page = newer.slice(0, limit);
-                const strip = (row: StoredLabel): TaskLabel => ({
+                const stripLabel = (row: StoredLabel): TaskLabel => ({
                     color: row.color,
                     name: row.name,
                     updated_at: row.updated_at,
                 });
+                const stripList = (row: StoredSomedayList): SomedayList => ({
+                    id: row.id,
+                    name: row.name,
+                    position: row.position,
+                    hidden: row.hidden,
+                    created_at: row.created_at,
+                    updated_at: row.updated_at,
+                    deleted_at: row.deleted_at,
+                });
 
                 return Response.json({
-                    tasks: page.filter((row) => 'id' in row),
+                    tasks: page.filter(
+                        (row): row is StoredTask => row.kind === 'task',
+                    ),
                     labels: page
-                        .filter((row): row is StoredLabel => !('id' in row))
-                        .map(strip),
+                        .filter(
+                            (row): row is StoredLabel => row.kind === 'label',
+                        )
+                        .map(stripLabel),
+                    someday_lists: page
+                        .filter(
+                            (row): row is StoredSomedayList =>
+                                row.kind === 'someday_list',
+                        )
+                        .map(stripList),
                     cursor: page.at(-1)?.version ?? cursor,
                     has_more: newer.length > page.length,
                 });

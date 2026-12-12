@@ -3,14 +3,23 @@ import { toDateKey } from '@/lib/db/dates';
 import {
     querySeries,
     querySomedayTasks,
+    querySomedayTasksByList,
     queryTask,
     queryWeekTasks,
 } from '@/lib/db/queries';
-import type { SomedayTasks, WeekTasks } from '@/lib/db/queries';
+import type {
+    SomedayTasks,
+    SomedayTasksByList,
+    WeekTasks,
+} from '@/lib/db/queries';
 import { somedayArchiveWeek } from '@/lib/planner/week';
 import type { PlannerTask, SeriesItem } from '@/lib/recurrence/expand';
 
-export type { SomedayTasks, WeekTasks } from '@/lib/db/queries';
+export type {
+    SomedayTasks,
+    SomedayTasksByList,
+    WeekTasks,
+} from '@/lib/db/queries';
 
 /**
  * Live tasks of the seven days starting at `weekStart`, keyed by 'YYYY-MM-DD'
@@ -35,6 +44,19 @@ export function useSomedayTasks(
     const firstDay = somedayArchiveWeek(weekStart, today);
 
     return useLiveQuery(() => querySomedayTasks(firstDay), [firstDay]);
+}
+
+/**
+ * Live undated tasks grouped by custom column id (`someday_list_id`),
+ * omitting tasks archived before `weekStart`.
+ */
+export function useSomedayTasksByList(
+    weekStart: Date,
+    today: string,
+): SomedayTasksByList | undefined {
+    const firstDay = somedayArchiveWeek(weekStart, today);
+
+    return useLiveQuery(() => querySomedayTasksByList(firstDay), [firstDay]);
 }
 
 /**

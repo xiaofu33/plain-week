@@ -55,17 +55,23 @@ export type DropResult = {
     indicator: { listKey: string; beforeTaskId: string | null } | null;
 };
 
-/** The `placementKey` of the Someday list. */
+/** The `placementKey` of the default Someday list. */
 export const SOMEDAY_KEY = 'someday';
 
-/** A stable key for a day ("2026-10-12") or the Someday list ("someday"). */
+/** A stable key for a day ("2026-10-12") or an undated list ("someday:<id>"). */
 export function placementKey(placement: TaskPlacement): string {
-    return placement.date ?? SOMEDAY_KEY;
+    if (placement.date !== null) {
+        return placement.date;
+    }
+
+    return placement.somedayListId
+        ? `${SOMEDAY_KEY}:${placement.somedayListId}`
+        : SOMEDAY_KEY;
 }
 
-/** Whether a `placementKey` is the Someday list's. */
+/** Whether a `placementKey` is an undated ("Someday") list's. */
 export function isSomedayKey(key: string): boolean {
-    return key === SOMEDAY_KEY;
+    return key === SOMEDAY_KEY || key.startsWith(`${SOMEDAY_KEY}:`);
 }
 
 /** "Mon 12 Oct" or "Someday", for screen reader announcements. */

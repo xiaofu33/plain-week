@@ -38,6 +38,7 @@ final class TaskRecordRules
             "{$p}text" => ['present', 'string'],
             "{$p}date" => ['present', 'nullable', 'date_format:Y-m-d'],
             "{$p}someday_column" => ['present', 'nullable', "required_if:{$p}date,null", 'integer', 'between:0,2'],
+            "{$p}someday_list_id" => ['sometimes', 'nullable', 'string', 'max:36'],
             "{$p}position" => ['required', 'string', 'max:255'],
             "{$p}done" => ['required', 'boolean:strict'],
             "{$p}done_at" => ['present', 'nullable', $timestamp],

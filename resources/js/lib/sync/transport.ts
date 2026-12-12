@@ -1,4 +1,9 @@
-import type { FreeSummary, Task, TaskLabel } from '@/lib/db/types';
+import type {
+    FreeSummary,
+    SomedayList,
+    Task,
+    TaskLabel,
+} from '@/lib/db/types';
 import { pull, push } from '@/routes/sync';
 
 export type PushResponse = {
@@ -18,6 +23,8 @@ export type PullResponse = {
     tasks: Task[];
     /** Label names; absent from servers older than sync format 3. */
     labels?: TaskLabel[];
+    /** Custom undated columns; absent from servers older than sync format 4. */
+    someday_lists?: SomedayList[];
     cursor: number;
     has_more: boolean;
 };
@@ -26,6 +33,7 @@ export type PullResponse = {
 export type PushBatch = {
     tasks: Task[];
     labels: TaskLabel[];
+    someday_lists?: SomedayList[];
 };
 
 /**
@@ -43,11 +51,11 @@ export type SyncTransport = {
 
 /**
  * What this client understands, sent as `X-Sync-Format` on push and pull:
- * 2 adds daily ("every N days") rules, 3 label names (`labels`). The server
- * never sends a daily series to a client without the header (v0.0.3 and
- * older), nor labels below 3.
+ * 2 adds daily ("every N days") rules, 3 label names (`labels`), 4 custom
+ * undated columns (`someday_lists`). The server never sends newer entities to
+ * clients below the format that understands them.
  */
-export const SYNC_FORMAT = 3;
+export const SYNC_FORMAT = 4;
 
 /**
  * The browser's IANA time zone ("Europe/Madrid"), or null if it reports none.
@@ -229,11 +237,17 @@ export async function isSessionGone(
  * Laravel's XSRF-TOKEN cookie.
  */
 export const fetchTransport: SyncTransport = {
-    push: ({ tasks, labels }, signal) =>
+    push: ({ tasks, labels, someday_lists }, signal) =>
         request<PushResponse>(push.url(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...syncHeaders() },
-            body: JSON.stringify({ tasks, labels }),
+            body: JSON.stringify({
+                tasks,
+                labels,
+                ...(someday_lists && someday_lists.length > 0
+                    ? { someday_lists }
+                    : {}),
+            }),
             signal,
         }),
     pull: (cursor, limit, signal) =>

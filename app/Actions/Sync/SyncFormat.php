@@ -27,6 +27,11 @@ enum SyncFormat: int
     case Labels = 3;
 
     /**
+     * Clients that also sync custom undated lists (`someday_lists` on push and pull).
+     */
+    case SomedayLists = 4;
+
+    /**
      * The format of a request: a missing or malformed header means a legacy client, a higher one the newest known.
      */
     public static function fromRequest(Request $request): self
@@ -48,6 +53,11 @@ enum SyncFormat: int
     public function understandsLabels(): bool
     {
         return $this->value >= self::Labels->value;
+    }
+
+    public function understandsSomedayLists(): bool
+    {
+        return $this->value >= self::SomedayLists->value;
     }
 
     private static function newest(): self

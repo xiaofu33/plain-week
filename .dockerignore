@@ -62,8 +62,10 @@ coverage
 # The promo video (its own project, video/README.md)
 video
 
-# Deployment files that are not part of the image
+# Deployment files and crash dumps that are not part of the image
+core
 Dockerfile
+Dockerfile.*
 .dockerignore
 docker-compose*.yml
 deploy

@@ -64,3 +64,27 @@ describe('version 3', () => {
         upgraded.close();
     });
 });
+
+describe('version 4', () => {
+    it('adds someday_lists and defaults someday_list_id to null on existing tasks', async () => {
+        const previous = new Dexie(NAME);
+
+        previous.version(3).stores({
+            tasks: 'id, date, [date+position], someday_column, updated_at, deleted_at, recurrence.type, [series_id+occurrence_date]',
+            outbox: 'task_id',
+            meta: 'key',
+            labels: 'color',
+        });
+        await previous.table('tasks').put(makeTask({ id: 'legacy-someday', date: null, someday_column: 1 }));
+        previous.close();
+
+        const upgraded = new PlainWeekDatabase(NAME);
+
+        expect(await upgraded.tasks.get('legacy-someday')).toMatchObject({
+            id: 'legacy-someday',
+            someday_list_id: null,
+        });
+        expect(await upgraded.someday_lists.count()).toBe(0);
+        upgraded.close();
+    });
+});

@@ -17,12 +17,15 @@ import {
 } from './position';
 import { SOMEDAY_COLUMNS } from './types';
 import type { Task } from './types';
+import { effectiveSomedayListId } from './someday-lists';
 
 /**
- * Where a task lives: a day, or the Someday list. Someday is a single list;
- * the repository picks a row's `someday_column` (part of its sort key).
+ * Where a task lives: a day, or an undated ("Someday") column.
+ * Omitting `somedayListId` targets the default Someday list.
  */
-export type TaskPlacement = { date: string } | { date: null };
+export type TaskPlacement =
+    | { date: string }
+    | { date: null; somedayListId?: string };
 
 /** Tasks per day of the week, keyed by 'YYYY-MM-DD' (every day is present). */
 export type WeekTasks = Record<string, PlannerTask[]>;
@@ -30,8 +33,15 @@ export type WeekTasks = Record<string, PlannerTask[]>;
 /** The Someday list, sorted (see `compareSomedayOrder`). */
 export type SomedayTasks = PlannerTask[];
 
-export function placementOf(task: Pick<Task, 'date'>): TaskPlacement {
-    return task.date === null ? { date: null } : { date: task.date };
+/** Undated tasks grouped by their effective `someday_list_id`. */
+export type SomedayTasksByList = Record<string, PlannerTask[]>;
+
+export function placementOf(
+    task: Pick<Task, 'date' | 'someday_column' | 'someday_list_id'>,
+): TaskPlacement {
+    return task.date === null
+        ? { date: null, somedayListId: effectiveSomedayListId(task) }
+        : { date: task.date };
 }
 
 /** Live Someday rows (series rows and losing duplicates left out). */
@@ -168,6 +178,15 @@ export async function queryListTasks(
     placement: TaskPlacement,
 ): Promise<PlannerTask[]> {
     if (placement.date === null) {
+        if (placement.somedayListId !== undefined) {
+            const listId = placement.somedayListId;
+            const items = await querySomedayItems(
+                (task) => effectiveSomedayListId(task) === listId,
+            );
+
+            return items.sort(compareTaskOrder);
+        }
+
         return querySomedayItems();
     }
 
@@ -220,6 +239,28 @@ export function isArchivedSomeday(
  */
 export function querySomedayTasks(firstDay: string): Promise<SomedayTasks> {
     return querySomedayItems((task) => !isArchivedSomeday(task, firstDay));
+}
+
+/**
+ * Undated tasks as seen from `firstDay`, grouped by their effective custom
+ * column id and ordered by position within each column.
+ */
+export async function querySomedayTasksByList(
+    firstDay: string,
+): Promise<SomedayTasksByList> {
+    const items = await querySomedayItems(
+        (task) => !isArchivedSomeday(task, firstDay),
+    );
+    const grouped: SomedayTasksByList = {};
+
+    items.forEach((item) => {
+        const listId = effectiveSomedayListId(item);
+        (grouped[listId] ??= []).push(item);
+    });
+
+    Object.values(grouped).forEach((list) => list.sort(compareTaskOrder));
+
+    return grouped;
 }
 
 /** A live series, or null. */

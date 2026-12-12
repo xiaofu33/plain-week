@@ -3,6 +3,7 @@
 namespace App\Actions\Sync;
 
 use App\Billing\FreeTier;
+use App\Models\SomedayList;
 use App\Models\Task;
 use App\Models\TaskLabel;
 use App\Models\User;
@@ -33,17 +34,18 @@ class PushTasks
      *
      * @param  list<array<string, mixed>>  $records  Validated wire records.
      * @param  list<array{color: string, name: string, updated_at: string}>  $labels  Validated label records.
+     * @param  list<array{id: string, name: string, position: string, hidden: bool, created_at: string, updated_at: string, deleted_at: string|null}>  $somedayLists  Validated someday list records.
      * @return array{applied: list<string>, rejected: list<string>, limited?: list<string>, cursor: int}
      */
-    public function handle(User $user, array $records, SyncFormat $format, array $labels, bool $limitNewTasks = false): array
+    public function handle(User $user, array $records, SyncFormat $format, array $labels, bool $limitNewTasks = false, array $somedayLists = []): array
     {
         $applied = [];
         $rejected = [];
         $limited = [];
 
-        if ($records !== [] || $labels !== []) {
-            DB::transaction(function () use ($user, $records, $labels, $format, $limitNewTasks, &$applied, &$rejected, &$limited) {
-                $nextVersion = SyncVersions::reserve(count($records) + count($labels));
+        if ($records !== [] || $labels !== [] || $somedayLists !== []) {
+            DB::transaction(function () use ($user, $records, $labels, $somedayLists, $format, $limitNewTasks, &$applied, &$rejected, &$limited) {
+                $nextVersion = SyncVersions::reserve(count($records) + count($labels) + count($somedayLists));
                 $allowance = $limitNewTasks ? FreeTier::remaining($user) : null;
 
                 // With the limit, also the series the exception rows point at: only a real series exempts them.
@@ -103,7 +105,8 @@ class PushTasks
                     $applied[] = $id;
                 }
 
-                $this->upsertLabels($user, $labels, $nextVersion);
+                $nextVersion = $this->upsertLabels($user, $labels, $nextVersion);
+                $this->upsertSomedayLists($user, $somedayLists, $nextVersion);
             });
         }
 
@@ -111,7 +114,11 @@ class PushTasks
             'applied' => array_values(array_unique($applied)),
             'rejected' => array_values(array_unique($rejected)),
             ...$limitNewTasks ? ['limited' => array_values(array_unique($limited))] : [],
-            'cursor' => max((int) $user->tasks()->max('version'), (int) $user->taskLabels()->max('version')),
+            'cursor' => max(
+                (int) $user->tasks()->max('version'),
+                (int) $user->taskLabels()->max('version'),
+                (int) $user->somedayLists()->max('version'),
+            ),
         ];
     }
 
@@ -120,10 +127,10 @@ class PushTasks
      *
      * @param  list<array{color: string, name: string, updated_at: string}>  $labels
      */
-    private function upsertLabels(User $user, array $labels, int $nextVersion): void
+    private function upsertLabels(User $user, array $labels, int $nextVersion): int
     {
         if ($labels === []) {
-            return;
+            return $nextVersion;
         }
 
         /** @var array<string, TaskLabel> $stored */
@@ -145,6 +152,49 @@ class PushTasks
             $label->user_id = $user->id;
             $label->version = $nextVersion++;
             $label->save();
+        }
+
+        return $nextVersion;
+    }
+
+    /**
+     * Last-write-wins upsert of the user's custom undated lists; names are stored trimmed.
+     *
+     * @param  list<array{id: string, name: string, position: string, hidden: bool, created_at: string, updated_at: string, deleted_at: string|null}>  $somedayLists
+     */
+    private function upsertSomedayLists(User $user, array $somedayLists, int $nextVersion): void
+    {
+        if ($somedayLists === []) {
+            return;
+        }
+
+        /** @var array<string, SomedayList> $stored */
+        $stored = $user->somedayLists()
+            ->whereIn('list_id', array_column($somedayLists, 'id'))
+            ->get()
+            ->keyBy('list_id')
+            ->all();
+
+        foreach ($somedayLists as $record) {
+            $list = $stored[$record['id']] ?? null;
+
+            if ($list !== null && CarbonImmutable::parse($record['updated_at'], 'UTC')->lt($list->updated_at)) {
+                continue;
+            }
+
+            $list ??= new SomedayList;
+            $list->fill([
+                'list_id' => $record['id'],
+                'name' => trim($record['name']),
+                'position' => $record['position'],
+                'hidden' => $record['hidden'],
+                'created_at' => $record['created_at'],
+                'updated_at' => $record['updated_at'],
+                'deleted_at' => $record['deleted_at'],
+            ]);
+            $list->user_id = $user->id;
+            $list->version = $nextVersion++;
+            $list->save();
         }
     }
 

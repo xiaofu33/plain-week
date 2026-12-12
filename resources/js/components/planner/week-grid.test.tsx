@@ -9,7 +9,7 @@ describe('WeekGrid', () => {
     beforeEach(() => wipeLocalDatabase());
     afterEach(cleanup);
 
-    it('lists the days in reading order, then Someday, on every window shape', async () => {
+    it('renders 6-column week (Sat/Sun split) above the 3-column undated section', async () => {
         render(
             <ScopePromptProvider>
                 <WeekGrid
@@ -20,17 +20,10 @@ describe('WeekGrid', () => {
             </ScopePromptProvider>,
         );
 
-        // Every desktop grid places its children in DOM order: five tracks
-        // with Someday spanning three (wide windows), four tracks (near
-        // square) or three with Someday spanning two (tall).
         const sections = await screen.findAllByRole('region');
 
         expect(
-            sections.map(
-                (section) =>
-                    section.getAttribute('aria-label') ??
-                    section.textContent?.slice(0, 7),
-            ),
+            sections.map((section) => section.getAttribute('aria-label')),
         ).toEqual([
             'Mon 12 Oct',
             'Tue 13 Oct',
@@ -39,13 +32,18 @@ describe('WeekGrid', () => {
             'Fri 16 Oct',
             'Sat 17 Oct',
             'Sun 18 Oct',
+            'Tasks without a date',
             'Someday',
+            'Column 2',
+            'Column 3',
         ]);
-        const grid = sections[0].parentElement?.className;
-        expect(grid).toContain('lg:week-wide:grid-cols-5');
-        expect(grid).toContain('lg:week-square:grid-cols-4');
-        expect(grid).toContain('lg:week-tall:grid-cols-3');
-        expect(sections[7].className).toContain('lg:week-wide:col-span-3');
-        expect(sections[7].className).toContain('lg:week-tall:col-span-2');
+
+        const weekRow = sections[0].parentElement?.className;
+        expect(weekRow).toContain('lg:grid-cols-6');
+        // Saturday and Sunday share the 6th column container.
+        expect(sections[5].parentElement).toBe(sections[6].parentElement);
+        expect(sections[5].parentElement?.parentElement).toBe(
+            sections[0].parentElement,
+        );
     });
 });

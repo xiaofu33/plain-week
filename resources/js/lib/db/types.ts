@@ -39,12 +39,58 @@ export type TaskLabel = {
 };
 
 /**
- * Someday's legacy columns: only a sort key now (Someday is one list on
- * screen), kept as-is for the schema and the sync contract.
+ * Someday's legacy columns: kept for the schema and backward-compatible sync
+ * with older clients. New clients group undated tasks by `someday_list_id`.
  */
 export const SOMEDAY_COLUMNS = [0, 1, 2] as const;
 
 export type SomedayColumn = (typeof SOMEDAY_COLUMNS)[number];
+
+/** Deterministic ids of the three built-in undated columns. */
+export const DEFAULT_SOMEDAY_LIST_IDS = [
+    'someday-0',
+    'someday-1',
+    'someday-2',
+] as const;
+
+export type DefaultSomedayListId = (typeof DEFAULT_SOMEDAY_LIST_IDS)[number];
+
+/** The longest custom undated column name, in characters, once trimmed. */
+export const MAX_SOMEDAY_LIST_NAME_LENGTH = 48;
+
+/** Maps a legacy `someday_column` (0..2) to its deterministic list id. */
+export function defaultSomedayListId(
+    column: SomedayColumn | null | undefined,
+): DefaultSomedayListId {
+    return DEFAULT_SOMEDAY_LIST_IDS[column ?? 0] ?? DEFAULT_SOMEDAY_LIST_IDS[0];
+}
+
+/** Maps a list id back to a legacy `someday_column` (0..2) for wire compat. */
+export function legacySomedayColumnForListId(
+    listId: string | null | undefined,
+): SomedayColumn {
+    const index = DEFAULT_SOMEDAY_LIST_IDS.indexOf(
+        listId as DefaultSomedayListId,
+    );
+
+    return index >= 0 ? (index as SomedayColumn) : 0;
+}
+
+/**
+ * A custom undated task column ("tasks without a date"), with the shape of the
+ * sync contract (docs/architecture.md). Keys are snake_case in Dexie and on
+ * the wire.
+ */
+export type SomedayList = {
+    id: string;
+    name: string;
+    /** Fractional index key: display order among undated columns. */
+    position: string;
+    hidden: boolean;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+};
 
 export type Subtask = {
     id: string;
@@ -79,6 +125,8 @@ export type Task = {
     date: string | null;
     /** Required when `date` is null, otherwise null. */
     someday_column: SomedayColumn | null;
+    /** Custom undated column id when `date` is null, otherwise null. */
+    someday_list_id?: string | null;
     /** Fractional index key: order within a day, or within a Someday column. */
     position: string;
     done: boolean;
@@ -100,7 +148,7 @@ export type Task = {
 };
 
 /** The kinds of synced records. */
-export type SyncEntity = 'task' | 'label';
+export type SyncEntity = 'task' | 'label' | 'someday_list';
 
 /**
  * A pending local change. `revision` grows on every local mutation of the

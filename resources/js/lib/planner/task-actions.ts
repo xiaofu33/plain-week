@@ -2,6 +2,7 @@ import { toast } from 'sonner';
 import { toDateKey } from '@/lib/db/dates';
 import { allowsNewTask } from '@/lib/billing/free-limit';
 import { getSeries } from '@/lib/db/queries';
+import { queryDefaultSomedayListId } from '@/lib/db/someday-lists';
 import {
     createUndoLog,
     deleteTask,
@@ -82,19 +83,28 @@ export function moveWithUndo(
     move: MoveTaskInput,
 ): Promise<PlannerTask | undefined> {
     const undo = createUndoLog();
+    const resolveTarget =
+        move.date === null && move.somedayListId === undefined
+            ? queryDefaultSomedayListId().then((somedayListId) => ({
+                  ...move,
+                  somedayListId,
+              }))
+            : Promise.resolve(move);
 
     return settle(
-        moveTask(id, move, { undo }).then((moved) => {
-            toastWithUndo(
-                t('planner.movedTo', { place: placementLabel(move) }),
-                () =>
-                    saveLocally(undoChanges(undo), {
-                        error: t('planner.undoMoveFailed'),
-                    }),
-            );
+        resolveTarget
+            .then((target) => moveTask(id, target, { undo }))
+            .then((moved) => {
+                toastWithUndo(
+                    t('planner.movedTo', { place: placementLabel(move) }),
+                    () =>
+                        saveLocally(undoChanges(undo), {
+                            error: t('planner.undoMoveFailed'),
+                        }),
+                );
 
-            return moved;
-        }),
+                return moved;
+            }),
         t('planner.moveTaskFailed'),
     );
 }

@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $text
  * @property string|null $date
  * @property int|null $someday_column
+ * @property string|null $someday_list_id
  * @property string $position
  * @property bool $done
  * @property CarbonImmutable|null $done_at
@@ -41,7 +42,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @phpstan-import-type TaskRecord from PlannerItem
  */
 #[Fillable([
-    'id', 'text', 'date', 'someday_column', 'position', 'done', 'done_at', 'color', 'time', 'notes', 'subtasks',
+    'id', 'text', 'date', 'someday_column', 'someday_list_id', 'position', 'done', 'done_at', 'color', 'time', 'notes', 'subtasks',
     'recurrence', 'series_id', 'occurrence_date', 'created_at', 'updated_at', 'deleted_at',
 ])]
 class Task extends Model
@@ -135,6 +136,7 @@ class Task extends Model
             'text' => $this->text,
             'date' => $this->date,
             'someday_column' => $this->someday_column,
+            'someday_list_id' => $this->someday_list_id,
             'position' => $this->position,
             'done' => $this->done,
             'done_at' => $this->done_at?->format(UtcMillisDateTime::WIRE_FORMAT),

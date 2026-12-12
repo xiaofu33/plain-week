@@ -152,14 +152,13 @@ export function TaskList({
     };
 
     return (
-        // On desktop the list scrolls inside its cell (its rows keep their
-        // height); its 8px side padding leaves room for the lifted look of
-        // the row being typed in.
+        // Its 8px side padding leaves room for the lifted look of the row
+        // being typed in, while ruled lines fill the remaining column height.
         <div
             ref={setNodeRef}
             data-list={listKey}
             className={cn(
-                'flex flex-col *:shrink-0 lg:-mx-2 lg:min-h-0 lg:flex-1 lg:[scrollbar-width:thin] lg:overflow-y-auto lg:px-2',
+                'flex flex-col *:shrink-0 lg:-mx-2 lg:min-h-0 lg:flex-1 lg:px-2',
                 className,
             )}
         >
