@@ -79,7 +79,8 @@ class SomedayList extends Model
             'id' => $this->list_id,
             'name' => $this->name,
             'position' => $this->position,
-            'hidden' => $this->hidden,
+            // Use getAttribute() because Eloquent Model defines `protected $hidden = []`.
+            'hidden' => (bool) $this->getAttribute('hidden'),
             'created_at' => $this->created_at->format(UtcMillisDateTime::WIRE_FORMAT),
             'updated_at' => $this->updated_at->format(UtcMillisDateTime::WIRE_FORMAT),
             'deleted_at' => $this->deleted_at?->format(UtcMillisDateTime::WIRE_FORMAT),

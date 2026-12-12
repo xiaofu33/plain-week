@@ -44,13 +44,14 @@ it('pushes and pulls custom someday lists with last-write-wins for sync format 4
     expect(SomedayList::query()->where('user_id', $user->id)->where('list_id', 'someday-0')->value('name'))
         ->toBe('idea');
 
-    // Format 4 pull returns someday_lists.
+    // Format 4 pull returns someday_lists with a strict boolean `hidden` value.
     $this->actingAs($user)
         ->withHeaders([SyncFormat::HEADER => (string) SyncFormat::SomedayLists->value])
         ->getJson('/sync/pull?cursor=0')
         ->assertOk()
         ->assertJsonPath('someday_lists.0.id', 'someday-0')
-        ->assertJsonPath('someday_lists.0.name', 'idea');
+        ->assertJsonPath('someday_lists.0.name', 'idea')
+        ->assertJsonPath('someday_lists.0.hidden', false);
 
     // Format 3 pull omits someday_lists.
     $this->actingAs($user)

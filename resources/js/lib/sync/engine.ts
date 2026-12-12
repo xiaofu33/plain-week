@@ -165,7 +165,7 @@ function toSomedayList(remote: SomedayList): SomedayList {
         id: remote.id,
         name: normalizeSomedayListName(remote.name ?? ''),
         position: remote.position,
-        hidden: Boolean(remote.hidden),
+        hidden: remote.hidden === true,
         created_at: remote.created_at,
         updated_at: remote.updated_at,
         deleted_at: remote.deleted_at ?? null,
