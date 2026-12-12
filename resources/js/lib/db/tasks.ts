@@ -458,12 +458,23 @@ async function liveSeriesOf(item: PlannerTask): Promise<{
     return series ? { series, item } : null;
 }
 
+/** Extracts the target placement from a `createTask` / `moveTask` input. */
+function inputPlacement(input: TaskPlacement): TaskPlacement {
+    if (input.date !== null) {
+        return { date: input.date };
+    }
+
+    return input.somedayListId !== undefined
+        ? { date: null, somedayListId: input.somedayListId }
+        : { date: null };
+}
+
 export function createTask(
     input: CreateTaskInput,
     options: MutationOptions = {},
 ): Promise<Task> {
     return write(async () => {
-        const slot = await slotIn(placementOf(input), input);
+        const slot = await slotIn(inputPlacement(input), input);
         const now = nextTimestamp();
         const task: Task = {
             id: uuidv7(),
@@ -674,7 +685,7 @@ export function moveTask(
             }
 
             const slot = await slotIn(
-                placementOf(input),
+                inputPlacement(input),
                 input,
                 new Set([id, item.id]),
             );

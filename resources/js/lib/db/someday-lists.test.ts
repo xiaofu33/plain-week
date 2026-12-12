@@ -9,7 +9,7 @@ import {
     restoreDeletedSomedayList,
     setSomedayListHidden,
 } from './someday-lists';
-import { createTask } from './tasks';
+import { createTask, moveTask } from './tasks';
 import { DEFAULT_SOMEDAY_LIST_IDS } from './types';
 
 describe('someday lists repository', () => {
@@ -61,6 +61,15 @@ describe('someday lists repository', () => {
             somedayListId: added.id,
             text: 'Buy milk',
         });
+        expect(task.someday_list_id).toBe(added.id);
+
+        const moved = await moveTask(task.id, {
+            date: null,
+            somedayListId: 'someday-1',
+        });
+        expect(moved.someday_list_id).toBe('someday-1');
+        await moveTask(task.id, { date: null, somedayListId: added.id });
+
         const snapshot = await deleteSomedayList(added.id);
 
         expect((await querySomedayLists()).some((l) => l.id === added.id)).toBe(false);
